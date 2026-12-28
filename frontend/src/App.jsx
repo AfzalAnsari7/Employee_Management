@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react'
+import EmployeeForm from './components/EmployeeForm'
+import EmployeeList from './components/EmployeeList'
 
 function App() {
-  // employees holds the data; setEmployees changes it and updates the screen
   const [employees, setEmployees] = useState([])
 
-  // Runs once, when the component first appears
+  // Load the saved records once, when the page opens
   useEffect(() => {
     fetch('http://127.0.0.1:8000/employees')
       .then((response) => response.json())
@@ -12,18 +13,16 @@ function App() {
       .catch((error) => console.error(error))
   }, [])
 
-  return (
-    <div>
-      <h1>Employee Management</h1>
+  // Add the new record to the table without reloading the page
+  function handleAdd(newEmployee) {
+    setEmployees((current) => [...current, newEmployee])
+  }
 
-      <ul>
-        {employees.map((employee) => (
-          <li key={employee.id}>
-            {employee.name} - {employee.department} - {employee.salary}
-          </li>
-        ))}
-      </ul>
-    </div>
+  return (
+    <>
+      <EmployeeForm onAdd={handleAdd} />
+      <EmployeeList employees={employees} />
+    </>
   )
 }
 
