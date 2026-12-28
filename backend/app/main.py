@@ -135,90 +135,231 @@
 # 6. Try getting that deleted employee again. It should return 404.
 # Use Swagger (/docs) to test each operation
 
+
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-app = FastAPI(title = "Employee Management API")
+from app.database import get_connection, create_table
 
+
+# Create FastAPI application
+app = FastAPI(title="Employee Management API")
+
+
+# CORS Middleware
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+# Create database table
+create_table()
+
+
+# Employee model for creating employees
 class Employee(BaseModel):
     name: str
     email: str
     department: str
     salary: float
 
+
+# Employee model for updating employees
 class EmployeeUpdate(BaseModel):
     name: str | None = None
     email: str | None = None
     department: str | None = None
     salary: float | None = None
 
-next_employee_id = 1
 
-employees = []
-
+# CREATE EMPLOYEE
 @app.post("/employees")
-def employee_create(employee: Employee):
-    global next_employee_id
+def create_employee(employee: Employee):
 
-    employee_data = employee.model_dump()
-    employee_data["id"] = next_employee_id
+    connection = get_connection()
 
-    employees.append(employee_data)
-    next_employee_id += 1
+    try:
+        cursor = connection.cursor()
 
-    return {
-        "message": "Employee created successfully",
-        "employee": employee_data
-    }
+        cursor.execute("""
+            INSERT INTO employees (name, email, department, salary)
+            VALUES (?, ?, ?, ?)
+        """, (
+            employee.name,
+            employee.email,
+            employee.department,
+            employee.salary
+        ))
+
+        connection.commit()
+
+        employee_id = cursor.lastrowid
+
+        return {
+            "message": "Employee created successfully",
+            "employee": {
+                "id": employee_id,
+                **employee.model_dump()
+            }
+        }
+
+    finally:
+        connection.close()
 
 
+# GET ALL EMPLOYEES
 @app.get("/employees")
 def get_employees():
-    return {
-        "employees": employees
-    }
 
+    connection = get_connection()
+
+    try:
+        cursor = connection.cursor()
+
+        cursor.execute("SELECT * FROM employees")
+
+        employees = cursor.fetchall()
+
+        return {
+            "employees": [
+                dict(employee) for employee in employees
+            ]
+        }
+
+    finally:
+        connection.close()
+
+
+# GET SINGLE EMPLOYEE
 @app.get("/employees/{employee_id}")
 def get_employee(employee_id: int):
 
-    for employee in employees:
-        if employee["id"] == employee_id:
-            return employee
+    connection = get_connection()
 
-    raise HTTPException(
-        status_code=404,
-        detail="Employee not found"
-    )
+    try:
+        cursor = connection.cursor()
 
-
-@app.patch("/employees/{employee_id}")
-def update_employee(employee_id: int, employee_update: EmployeeUpdate):
-
-    for employee in employees:
-        if employee["id"] == employee_id:
-            update_data = employee_update.model_dump(exclude_unset=True)
-            employee.update(update_data)
-
-            return {
-                "message": "Employee updated successfully",
-                "employee": employee
-            }
-
-    raise HTTPException(
-        status_code=404, 
-        detail="Employee not found"
+        cursor.execute(
+            "SELECT * FROM employees WHERE id = ?",
+            (employee_id,)
         )
 
+        employee = cursor.fetchone()
+
+        if employee is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Employee not found"
+            )
+
+        return dict(employee)
+
+    finally:
+        connection.close()
+
+
+# UPDATE EMPLOYEE
+@app.patch("/employees/{employee_id}")
+def update_employee(
+    employee_id: int,
+    employee_update: EmployeeUpdate
+):
+
+    update_data = employee_update.model_dump(
+        exclude_unset=True
+    )
+
+    if not update_data:
+        raise HTTPException(
+            status_code=400,
+            detail="No fields provided for update"
+        )
+
+    connection = get_connection()
+
+    try:
+        cursor = connection.cursor()
+
+        cursor.execute(
+            "SELECT * FROM employees WHERE id = ?",
+            (employee_id,)
+        )
+
+        employee = cursor.fetchone()
+
+        if employee is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Employee not found"
+            )
+
+        columns = ", ".join(
+            f"{column} = ?" for column in update_data
+        )
+
+        values = list(update_data.values())
+        values.append(employee_id)
+
+        cursor.execute(
+            f"UPDATE employees SET {columns} WHERE id = ?",
+            values
+        )
+
+        connection.commit()
+
+        cursor.execute(
+            "SELECT * FROM employees WHERE id = ?",
+            (employee_id,)
+        )
+
+        updated_employee = cursor.fetchone()
+
+        return {
+            "message": "Employee updated successfully",
+            "employee": dict(updated_employee)
+        }
+
+    finally:
+        connection.close()
+
+
+# DELETE EMPLOYEE
 @app.delete("/employees/{employee_id}")
 def delete_employee(employee_id: int):
-    for employee in employees:
-        if employee["id"] == employee_id:
-            employees.remove(employee)
-            return {
-                "message": "Employee deleted successfully"
-            }
 
-    raise HTTPException(
-        status_code=404,
-        detail="Employee not found"
-    )
+    connection = get_connection()
+
+    try:
+        cursor = connection.cursor()
+
+        cursor.execute(
+            "SELECT * FROM employees WHERE id = ?",
+            (employee_id,)
+        )
+
+        employee = cursor.fetchone()
+
+        if employee is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Employee not found"
+            )
+
+        cursor.execute(
+            "DELETE FROM employees WHERE id = ?",
+            (employee_id,)
+        )
+
+        connection.commit()
+
+        return {
+            "message": "Employee deleted successfully"
+        }
+
+    finally:
+        connection.close()
