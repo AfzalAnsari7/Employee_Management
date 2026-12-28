@@ -1,3 +1,21 @@
+# cd /Users/afzalansari/employee_management
+
+# # 1. Exclude files that shouldn't be uploaded
+# printf "venv/\n__pycache__/\n*.pyc\nemployees.db\n.env\n.DS_Store\n" > .gitignore
+
+# # 2. Create the local repo and commit
+# git init
+# git add .
+# git status          # check the list: you should not see venv or employees.db
+# git commit -m "Initial commit"
+
+# # 3. Connect to GitHub and push
+# git branch -M main
+# git remote add origin https://github.com/AfzalAnsari7/Employee_Management.git
+# git push -u origin main
+
+
+
 # from fastapi import FastAPI  #import FastAPI class from fastapi module
 # from pydantic import BaseModel #import BaseModel class from pydantic module. BaseModel is used to define data models for request and response bodies in FastAPI.
 
