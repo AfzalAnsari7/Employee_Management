@@ -465,6 +465,11 @@ def employee_update(id:int,employee:EmployeeUpdate):
                 detail = "Employee Not Found")
 
         update_data = employee.model_dump(exclude_unset=True)
+        if not update_data:
+            raise HTTPException(
+            status_code=400,
+            detail="No fields provided for update"
+            )
 
         fields =",".join(
             f"{key} = ?" for key in update_data
@@ -476,6 +481,7 @@ def employee_update(id:int,employee:EmployeeUpdate):
         cursor.execute(
             f"UPDATE employees SET {fields} WHERE id = ?",values
         )
+        
         connection.commit()
 
         cursor.execute("SELECT * FROM employees WHERE id = ?",(id,)
@@ -488,12 +494,4 @@ def employee_update(id:int,employee:EmployeeUpdate):
         }
     finally:
         connection.close()
-
-   
-
-
-
-
-
-    
 
