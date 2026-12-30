@@ -370,6 +370,9 @@ from pydantic import BaseModel
 
 # Create FastAPI application
 app = FastAPI() #create fast api application 
+
+
+#create test endpoints
 @app.get("/db-test") #create endpoints
 def test_database_connection():
     connection = get_connection()
@@ -381,13 +384,15 @@ def test_database_connection():
         connection.close()
 
 
+
+#get all employee list
 @app.get("/list_employees")
 def get_employee():
     connection = get_connection()
     
     try:
         cursor = connection.cursor()
-        cursor.execute("SELECT * FROM employees1")
+        cursor.execute("SELECT * FROM employees")
 
         employees = cursor.fetchall()
 
@@ -421,13 +426,14 @@ def get_employee():
 # 7. Return the employee as a dictionary.
 # 8. Close connection in finally.
 
+#get employee by their ID
 @app.get("/employee_list/{employee_id}")
 def get_employee_id(employee_id:int):
     connection = get_connection()
 
     try:
         cursor= connection.cursor()
-        cursor.execute("SELECT * FROM employees1 WHERE salary = ? and id = ?",(employee_id,))
+        cursor.execute("SELECT * FROM employees WHERE salary = ? and id = ?",(employee_id,))
         employee = cursor.fetchone()
         if not employee:
             raise HTTPException(
@@ -442,6 +448,7 @@ def get_employee_id(employee_id:int):
         connection.close()
 
 
+#update employee
 class EmployeeUpdate(BaseModel):
     name: str | None = None
     email: str | None = None
@@ -491,6 +498,42 @@ def employee_update(id:int,employee:EmployeeUpdate):
         return {
         "message": "Employee updated successfully",
         "data": dict(updated_employee)
+        }
+    finally:
+        connection.close()
+
+
+
+
+
+
+
+
+#delete employee
+
+@app.delete("/delete_employee/{id}")
+def delete_employee(id:int):
+    connection = get_connection()
+    try:
+        cursor = connection.cursor()
+
+        cursor.execute("SELECT * FROM employees WHERE id = ?",(id,))
+
+        existing_employee = cursor.fetchone()
+
+        if not existing_employee:
+            raise HTTPException(
+                status_code = 404,
+                detail = "Requesting Employee Not Found In Database"
+            )
+
+        cursor.execute("DELETE FROM employees WHERE id = ?",(id,))
+
+        connection.commit()
+
+        return{
+            "message":"Delete Successfully",
+            "Employee":existing_employee
         }
     finally:
         connection.close()
