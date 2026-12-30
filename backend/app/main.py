@@ -88,7 +88,7 @@
 # def create_employee(employee: Employee):
 #     employee_data = employee.model_dump()
 #     employee_data["id"] = len(employees1) + 1
-#     employees1.append(employee_data)
+#     employees.append(employee_data)
 
 #     return {
 #         "message": "Employee created successfully",
@@ -97,7 +97,7 @@
 
 # @app.patch("/employees/{employee_id}")
 # def employee_update(employee_id: int, employee_update: EmployeeUpdate):
-#     for employee in employees1:
+#     for employee in employees:
 #         if employee["id"] == employee_id:
 #             update_data = employee_update.model_dump(exclude_unset=True)
 #             employee.update(update_data)
@@ -503,7 +503,76 @@ def employee_update(id:int,employee:EmployeeUpdate):
         connection.close()
 
 
+#create employee
+# Your POST endpoint — now assemble it
+# Put together the pieces you've learned:
+# 1. Open database connection.
+# 2. Create cursor.
+# 3. Execute INSERT.
+# 4. Commit.
+# 5. Get the new ID using cursor.lastrowid.
+# 6. Fetch the inserted employee.
+# 7. Return the employee as a dictionary.
+# 8. Close connection in finally.
 
+# ASGI = Asynchronous Server Gateway Interface.-> To define communication between an ASGI server such as Uvicorn and a Python web application such as FastAPI.
+
+# Complete HTTP request flow in FastAPI
+# 1. Swagger
+   
+#    Sends an HTTP POST request with JSON data.
+# 2. Uvicorn
+   
+#    Receives the HTTP request.
+# 3. ASGI
+   
+#    Defines how Uvicorn communicates with FastAPI.
+# 4. FastAPI
+   
+#    Matches the route and validates the JSON using Pydantic.
+# 5. Pydantic
+   
+#    Creates the CreateEmployee object.
+# 6. Your function
+   
+#    FastAPI invokes create_employee(employee).
+# 7. SQLite
+   
+#    Your function executes the INSERT query.
+
+class CreateEmployee(BaseModel):
+    name: str
+    email: str
+    department: str
+    salary: float 
+
+@app.post("/Create_Employee")
+def create_employee(employee:CreateEmployee):
+    connection = get_connection()
+    try:
+        cursor = connection.cursor()
+        cursor.execute(
+        """INSERT INTO employees (name,email,department,salary)
+        VALUES(?,?,?,?)""",(employee.name,employee.email,employee.department,employee.salary)
+        )
+
+        connection.commit()
+
+        employee_id = cursor.lastrowid
+
+        cursor.execute("SELECT * FROM employees WHERE id = ?",(employee_id,))
+        created_employee =cursor.fetchone()
+
+        cursor.execute("SELECT * FROM employees")
+        employee_list =cursor.fetchall()
+
+        return{
+            "message":"Employee Create Successfully",
+            "employee_id":dict(created_employee),
+            "employee_list":[dict(emp) for emp in employee_list]
+        }
+    finally:
+        connection.close()
 
 
 
@@ -519,9 +588,9 @@ def delete_employee(id:int):
 
         cursor.execute("SELECT * FROM employees WHERE id = ?",(id,))
 
-        existing_employee = cursor.fetchone()
+        is_employee_exist = cursor.fetchone()
 
-        if not existing_employee:
+        if not is_employee_exist:
             raise HTTPException(
                 status_code = 404,
                 detail = "Requesting Employee Not Found In Database"
@@ -530,11 +599,56 @@ def delete_employee(id:int):
         cursor.execute("DELETE FROM employees WHERE id = ?",(id,))
 
         connection.commit()
+        cursor.execute("SELECT * FROM employees")
+        remaining_employees = cursor.fetchall()
 
         return{
-            "message":"Delete Successfully",
-            "Employee":existing_employee
+            "Delete Message":"Delete Successfully",
+            "Employee":dict(is_employee_exist),
+            "Message":"Left employee list below",
+            "Remaining Employee List":[dict(emp) for emp in remaining_employees]
         }
     finally:
         connection.close()
 
+
+
+# PUT — Full employee update
+class EmployeeUpdatePUT(BaseModel):
+    name: str
+    email: str
+    department:str
+    salary:float
+
+@app.put("/replace_employee_data/{emp_id}")
+def update_employee_data(emp_id:int,employee:EmployeeUpdatePUT):
+    connection = get_connection()
+    try:
+
+        cursor = connection.cursor()
+        cursor.execute("SELECT * FROM employees WHERE id = ?",(emp_id,))
+        request_emp = cursor.fetchone()
+
+        if not request_emp:
+            raise HTTPException(
+                status_code=404,
+                detail ="Requested Employee Not Found",   
+            )
+        
+        cursor.execute("""
+            UPDATE employees
+            SET name = ?, email = ?, department = ?, salary = ?
+            WHERE id = ?
+            """,(employee.name,employee.email,employee.department,employee.salary,emp_id)
+            )
+        
+        connection.commit()
+
+        cursor.execute("SELECT * FROM employees WHERE id=?",(emp_id,))
+        updated_employee= cursor.fetchone()
+        return{
+            "updated message":"Requested Employee Updated",
+            "employee":updated_employee
+        }
+    finally:
+        connection.close()
